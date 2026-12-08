@@ -244,4 +244,5 @@ if (!defined('MAX_DOCUMENTS'))         { define('MAX_DOCUMENTS', 10); }         
 if (!defined('MAX_DOCUMENTS_TOTAL'))   { define('MAX_DOCUMENTS_TOTAL', 25); }            // per worker
 require_once __DIR__ . '/documents.php';
 require_once __DIR__ . '/requests.php';
+require_once __DIR__ . '/notifications.php';
 require_once __DIR__ . '/mail.php';

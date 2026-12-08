@@ -24,13 +24,15 @@ $busy = "EXISTS (SELECT 1 FROM request_workers rw JOIN job_requests r ON r.reque
                  WHERE rw.worker_id = w.worker_id AND rw.status = 'selected' AND r.status = 'accepted')";
 $w = $pdo->query(
     "SELECT COUNT(*) AS total,
-            COALESCE(SUM(CASE WHEN w.is_verified = 0 THEN 1 ELSE 0 END), 0) AS pending,
+            COALESCE(SUM(CASE WHEN w.is_verified = 0 AND w.rejected_at IS NULL THEN 1 ELSE 0 END), 0) AS pending,
+            COALESCE(SUM(CASE WHEN w.is_verified = 0 AND w.rejected_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS rejected,
             COALESCE(SUM(CASE WHEN w.is_verified = 1 AND $busy THEN 1 ELSE 0 END), 0) AS busy,
             COALESCE(SUM(CASE WHEN w.is_verified = 1 AND NOT $busy THEN 1 ELSE 0 END), 0) AS free
      FROM workers w"
 )->fetch();
 $workersTotal   = (int) $w['total'];
 $workersPending = (int) $w['pending'];
+$workersRejected = (int) $w['rejected'];
 $workersBusy    = (int) $w['busy'];
 $workersFree    = (int) $w['free'];
 
@@ -61,7 +63,7 @@ $pay = $pdo->query(
 $pendingWorkers = $pdo->query(
     'SELECT w.worker_id, w.contact_number, u.first_name, u.last_name, u.username
      FROM workers w JOIN users u ON u.user_id = w.user_id
-     WHERE w.is_verified = 0 ORDER BY w.worker_id DESC LIMIT 5'
+     WHERE w.is_verified = 0 AND w.rejected_at IS NULL ORDER BY w.worker_id DESC LIMIT 5'
 )->fetchAll();
 
 $recent = $pdo->query(
@@ -108,6 +110,8 @@ include __DIR__ . '/../includes/subnav.php';
         ['label' => 'Verified, available',     'value' => $workersFree,    'color' => '#7fb8a3', 'text' => '#12332a'],
         ['label' => 'Awaiting verification',   'value' => $workersPending, 'color' => '#e2a92f', 'text' => '#3a2a00',
          'href' => url('admin/workers.php?status=pending')],
+        ['label' => 'Rejected (needs new documents)', 'value' => $workersRejected, 'color' => '#b3402f', 'text' => '#ffffff',
+         'href' => url('admin/workers.php?status=rejected')],
     ]) ?>
     <?= pie_card('Customers', [
         ['label' => 'Request in progress',     'value' => $customersActive, 'color' => '#d4673e', 'text' => '#ffffff'],

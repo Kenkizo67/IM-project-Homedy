@@ -8,13 +8,14 @@ $expected = [
     'users'              => ['user_id','username','password_hash','first_name','last_name','email','role'],
     'admins'             => ['admin_id','user_id','contact_number'],
     'customers'          => ['customer_id','user_id','address','contact_number'],
-    'workers'            => ['worker_id','user_id','address','contact_number','is_verified','date_registered'],
+    'workers'            => ['worker_id','user_id','address','contact_number','is_verified','date_registered','rejection_reason','rejected_at'],
     'worker_documents'   => ['document_id','worker_id','doc_type','original_name','stored_name','file_size','date_uploaded'],
     'service_categories' => ['category_id','category_name'],
     'worker_skills'      => ['worker_id','category_id'],
     'request_workers'    => ['id','request_id','worker_id','status','date_added','date_response','date_done'],
     'job_requests'       => ['request_id','customer_id','category_id','description','price','workers_needed','open_to_all','status','date_request','date_accepted','date_completed'],
     'reviews'            => ['review_id','request_id','customer_id','worker_id','rating','quality_rating','punctuality_rating','professionalism_rating','efficiency_rating','remarks','date_created'],
+    'notifications'      => ['notification_id','user_id','message','link','is_read','created_at'],
     'payments'           => ['payment_id','request_id','amount','payment_method','payment_status','payment_date','last_reminder'],
 ];
 $rows = []; $fatal = null;

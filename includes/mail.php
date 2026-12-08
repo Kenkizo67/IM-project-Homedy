@@ -144,7 +144,7 @@ function mail_request(PDO $pdo, int $requestId): ?array
 {
     $s = $pdo->prepare(
         'SELECT r.request_id, r.price, r.workers_needed, r.status, c.category_name,
-                u.email, u.first_name, p.amount, p.payment_status
+                u.user_id, u.email, u.first_name, p.amount, p.payment_status
          FROM job_requests r
          JOIN service_categories c ON c.category_id = r.category_id
          JOIN customers cu ON cu.customer_id = r.customer_id
@@ -188,6 +188,9 @@ function notify_worker_accepted(PDO $pdo, int $requestId, int $workerId, bool $n
         if ($onJob !== '') {
             $body .= "\n\nWorkers on the job so far: $onJob.";
         }
+        notify_user((int) $req['user_id'], $needsDecision
+            ? "$name accepted your {$req['category_name']} request #$requestId. Accept or reject them."
+            : "$name is now on your {$req['category_name']} request #$requestId.", 'customer/requests.php');
         send_mail(
             $req['email'],
             $needsDecision ? "$name accepted your request #$requestId" : "$name is on your request #$requestId",
@@ -202,12 +205,13 @@ function notify_worker_accepted(PDO $pdo, int $requestId, int $workerId, bool $n
 function notify_worker_verified(PDO $pdo, int $workerId): void
 {
     try {
-        $s = $pdo->prepare('SELECT u.email, u.first_name FROM workers w JOIN users u ON u.user_id = w.user_id WHERE w.worker_id = ?');
+        $s = $pdo->prepare('SELECT u.user_id, u.email, u.first_name FROM workers w JOIN users u ON u.user_id = w.user_id WHERE w.worker_id = ?');
         $s->execute([$workerId]);
         $w = $s->fetch();
         if (!$w) {
             return;
         }
+        notify_user((int) $w['user_id'], 'Your profile is verified. You can now accept jobs.', 'worker/open_jobs.php');
         send_mail(
             $w['email'],
             'Your ' . APP_NAME . ' profile is verified',
@@ -217,6 +221,44 @@ function notify_worker_verified(PDO $pdo, int $workerId): void
     } catch (Throwable $e) {
         error_log('notify_worker_verified: ' . $e->getMessage());
     }
+}
+
+/** Worker's documents were rejected: tell them why and what to do. */
+function notify_worker_rejected(PDO $pdo, int $workerId, string $reason): void
+{
+    try {
+        $s = $pdo->prepare('SELECT u.user_id, u.email, u.first_name FROM workers w JOIN users u ON u.user_id = w.user_id WHERE w.worker_id = ?');
+        $s->execute([$workerId]);
+        $w = $s->fetch();
+        if (!$w) {
+            return;
+        }
+        notify_user((int) $w['user_id'], 'Your documents were rejected: ' . mb_substr($reason, 0, 180), 'profile.php');
+        send_mail(
+            $w['email'],
+            'Action needed: your ' . APP_NAME . ' documents were not accepted',
+            "Hi {$w['first_name']},\n\nAn admin reviewed your documents and could not verify your profile.\n\nReason: {$reason}\n\n"
+            . "Please upload a new document on your profile and we will review it again." . mail_link('profile.php') . mail_sign()
+        );
+    } catch (Throwable $e) {
+        error_log('notify_worker_rejected: ' . $e->getMessage());
+    }
+}
+
+/** Admin rejects a worker with a reason. Returns false when the reason is invalid or nothing changed. */
+function reject_worker(PDO $pdo, int $workerId, string $reason): bool
+{
+    $reason = trim($reason);
+    if ($reason === '' || mb_strlen($reason) > 500) {
+        return false;
+    }
+    $stmt = $pdo->prepare('UPDATE workers SET is_verified = 0, rejection_reason = ?, rejected_at = ? WHERE worker_id = ?');
+    $stmt->execute([$reason, now_sql(), $workerId]);
+    if ($stmt->rowCount() !== 1) {
+        return false;
+    }
+    notify_worker_rejected($pdo, $workerId, $reason);
+    return true;
 }
 
 /** The job is completed: tell the customer who did it and what is due. */
@@ -236,6 +278,9 @@ function notify_job_done(PDO $pdo, int $requestId): void
         } else {
             $body .= "\nOpen My requests to rate the workers.";
         }
+        notify_user((int) $req['user_id'], "Your {$req['category_name']} request #$requestId is completed."
+            . ($req['amount'] !== null && $req['payment_status'] === 'unpaid' ? ' Payment of ' . money($req['amount']) . ' is due.' : ' Please rate the workers.'),
+            'customer/requests.php');
         send_mail($req['email'], "Your request #$requestId is done" . ($req['payment_status'] === 'unpaid' ? ' - payment due' : ''),
                   $body . mail_link('customer/requests.php') . mail_sign());
     } catch (Throwable $e) {
@@ -267,6 +312,7 @@ function send_payment_reminders(PDO $pdo): int
             continue;
         }
         $done = worker_names(load_request_workers($pdo, [(int) $p['request_id']])[(int) $p['request_id']] ?? [], ['done']);
+        notify_user((int) $req['user_id'], "Reminder: payment of " . money($req['amount']) . " for request #{$p['request_id']} is still unpaid.", 'customer/requests.php');
         $ok = send_mail(
             $req['email'],
             "Reminder: payment for request #{$p['request_id']} is still unpaid",

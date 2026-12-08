@@ -22,6 +22,8 @@ $flash     = get_flash();
       <a href="<?= e(url('completed.php')) ?>">Completed jobs</a>
       <?php if (is_logged_in()): ?>
         <a href="<?= e(url(dashboard_path($_SESSION['role']))) ?>">Dashboard</a>
+        <?php $bell = unread_notifications((int) $_SESSION['user_id']); ?>
+        <a class="bell" href="<?= e(url('notifications.php')) ?>" aria-label="Notifications" data-count-url="<?= e(url('notifications.php?count=1')) ?>">🔔<span class="bell-badge" <?= $bell > 0 ? '' : 'hidden' ?>><?= $bell > 99 ? '99+' : $bell ?></span></a>
         <form method="post" action="<?= e(url('logout.php')) ?>" class="inline-form">
           <?= csrf_field() ?>
           <button type="submit" class="btn btn-ghost btn-sm">Log out (<?= e($_SESSION['first_name']) ?>)</button>

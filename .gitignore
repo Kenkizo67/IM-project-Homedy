@@ -1,0 +1,4 @@
+config.mail.php
+storage/documents/*
+!storage/documents/.htaccess
+!storage/documents/index.html

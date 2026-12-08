@@ -5,9 +5,11 @@ require_role('worker');
 $wid = (int) $_SESSION['profile_id'];
 $pdo = db();
 
-$s = $pdo->prepare('SELECT is_verified FROM workers WHERE worker_id = ?');
+$s = $pdo->prepare('SELECT is_verified, rejection_reason, rejected_at FROM workers WHERE worker_id = ?');
 $s->execute([$wid]);
-$verified = (bool) $s->fetchColumn();
+$me = $s->fetch() ?: [];
+$verified = !empty($me['is_verified']);
+$rejection = (!$verified && !empty($me['rejected_at'])) ? (string) $me['rejection_reason'] : null;
 
 // My skills
 $s = $pdo->prepare(
@@ -104,7 +106,12 @@ include __DIR__ . '/../includes/subnav.php';
     <?= $verified ? '<span class="chip chip-accepted">Verified</span>' : '<span class="chip chip-pending">Pending verification</span>' ?>
   </div>
 
-  <?php if (!$verified): ?>
+  <?php if ($rejection !== null): ?>
+    <div class="alert alert-error">
+      <strong>Your documents were rejected.</strong> Reason: <?= e($rejection) ?>
+      <a href="<?= e(url('profile.php')) ?>">Upload a new document</a>
+    </div>
+  <?php elseif (!$verified): ?>
     <div class="alert alert-error">
       An admin needs to verify your profile before you can see and accept jobs. Please check back soon.
     </div>

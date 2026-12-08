@@ -5,6 +5,7 @@ if ($_SESSION['role'] === 'admin') {
         'dashboard' => ['Overview',  'admin/dashboard.php'],
         'workers'   => ['Workers',   'admin/workers.php'],
         'customers' => ['Customers', 'admin/customers.php'],
+        'reports'   => ['Reports',   'admin/reports.php'],
         'profile'   => ['Profile',   'profile.php'],
     ];
 } elseif ($_SESSION['role'] === 'worker') {
@@ -17,6 +18,7 @@ if ($_SESSION['role'] === 'admin') {
 } else {
     $navLinks = [
         'dashboard' => ['Overview',    'customer/dashboard.php'],
+        'workers'   => ['Find workers', 'customer/workers.php'],
         'new'       => ['New request', 'customer/new_request.php'],
         'requests'  => ['My requests', 'customer/requests.php'],
         'profile'   => ['Profile',     'profile.php'],

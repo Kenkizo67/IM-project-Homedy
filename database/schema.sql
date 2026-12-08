@@ -33,6 +33,8 @@ CREATE TABLE workers (
   contact_number VARCHAR(20),
   is_verified TINYINT(1) DEFAULT 0,
   date_registered DATETIME NULL,
+  rejection_reason VARCHAR(500) NULL,            -- why the admin rejected the documents (NULL = not rejected)
+  rejected_at DATETIME NULL,
   FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
 );
 

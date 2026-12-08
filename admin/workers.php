@@ -3,7 +3,7 @@ require_once __DIR__ . '/../includes/init.php';
 require_role('admin');
 
 $pdo = db();
-$filters = ['all' => 'All', 'pending' => 'Pending', 'verified' => 'Verified'];
+$filters = ['all' => 'All', 'pending' => 'Pending', 'rejected' => 'Rejected', 'verified' => 'Verified'];
 $status  = array_key_exists($_GET['status'] ?? 'all', $filters) ? ($_GET['status'] ?? 'all') : 'all';
 $q       = trim((string) ($_GET['q'] ?? ''));
 
@@ -17,7 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $workerId = (int) ($_POST['worker_id'] ?? 0);
         if ($action === 'verify') {
             // Only a worker who was not verified yet changes, so the email goes out once.
-            $stmt = $pdo->prepare('UPDATE workers SET is_verified = 1 WHERE worker_id = ? AND is_verified = 0');
+            $stmt = $pdo->prepare('UPDATE workers SET is_verified = 1, rejection_reason = NULL, rejected_at = NULL WHERE worker_id = ? AND is_verified = 0');
             $stmt->execute([$workerId]);
             if ($stmt->rowCount() === 1) {
                 notify_worker_verified($pdo, $workerId);
@@ -42,7 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 // ---- List -----------------------------------------------------------------
-$sql = "SELECT w.worker_id, w.address, w.contact_number, w.is_verified, w.date_registered,
+$sql = "SELECT w.worker_id, w.address, w.contact_number, w.is_verified, w.rejection_reason, w.rejected_at, w.date_registered,
                (SELECT COUNT(*) FROM worker_documents d WHERE d.worker_id = w.worker_id) AS doc_count,
                u.user_id, u.username, u.first_name, u.last_name, u.email,
                (SELECT COUNT(*) FROM request_workers rw JOIN job_requests r ON r.request_id = rw.request_id WHERE rw.worker_id = w.worker_id AND rw.status = 'selected' AND r.status = 'accepted')  AS active_jobs,
@@ -55,7 +55,8 @@ $sql = "SELECT w.worker_id, w.address, w.contact_number, w.is_verified, w.date_r
                (SELECT AVG(rv.efficiency_rating) FROM reviews rv WHERE rv.worker_id = w.worker_id) AS efficiency_rating
         FROM workers w JOIN users u ON u.user_id = w.user_id WHERE 1 = 1";
 $params = [];
-if ($status === 'pending')  { $sql .= ' AND w.is_verified = 0'; }
+if ($status === 'pending')  { $sql .= ' AND w.is_verified = 0 AND w.rejected_at IS NULL'; }
+if ($status === 'rejected') { $sql .= ' AND w.is_verified = 0 AND w.rejected_at IS NOT NULL'; }
 if ($status === 'verified') { $sql .= ' AND w.is_verified = 1'; }
 if ($q !== '') {
     $sql .= ' AND (u.first_name LIKE ? OR u.last_name LIKE ? OR u.username LIKE ? OR u.email LIKE ? OR w.contact_number LIKE ?)';
@@ -105,7 +106,7 @@ include __DIR__ . '/../includes/subnav.php';
         <div class="req">
           <div class="req-head">
             <span class="req-title"><?= e($w['first_name'] . ' ' . $w['last_name']) ?><small>@<?= e($w['username']) ?></small></span>
-            <?= $w['is_verified'] ? '<span class="chip chip-accepted">Verified</span>' : '<span class="chip chip-pending">Pending</span>' ?>
+            <?= $w['is_verified'] ? '<span class="chip chip-accepted">Verified</span>' : ($w['rejected_at'] ? '<span class="chip chip-rejected">Rejected</span>' : '<span class="chip chip-pending">Pending</span>') ?>
           </div>
           <div class="req-meta">
             <span>Email: <?= e($w['email']) ?></span>
@@ -118,6 +119,9 @@ include __DIR__ . '/../includes/subnav.php';
             </span>
             <?= dimension_averages($w) ?>
           </div>
+          <?php if ($w['rejected_at']): ?>
+            <div class="note"><strong>Rejected:</strong> <?= e($w['rejection_reason']) ?></div>
+          <?php endif; ?>
           <?php if (!empty($skills[(int) $w['worker_id']])): ?>
             <div class="tags">
               <?php foreach ($skills[(int) $w['worker_id']] as $s): ?><span class="tag"><?= e($s) ?></span><?php endforeach; ?>
@@ -134,6 +138,7 @@ include __DIR__ . '/../includes/subnav.php';
               <?php else: ?>
                 <input type="hidden" name="action" value="verify">
                 <button class="btn btn-primary btn-sm" type="submit" <?= (int) $w['doc_count'] === 0 ? "onclick=\"return confirm('No documents submitted. Verify anyway?');\"" : '' ?>>Verify worker</button>
+                <a class="btn btn-outline btn-sm" href="<?= e(url('admin/worker.php?id=' . (int) $w['worker_id'] . '#reject')) ?>">Reject…</a>
               <?php endif; ?>
             </form>
             <form method="post" onsubmit="return confirm('Generate a new temporary password for this worker?');">

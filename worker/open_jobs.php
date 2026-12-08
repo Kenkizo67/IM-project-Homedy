@@ -5,9 +5,11 @@ require_role('worker');
 $wid = (int) $_SESSION['profile_id'];
 $pdo = db();
 
-$s = $pdo->prepare('SELECT is_verified FROM workers WHERE worker_id = ?');
+$s = $pdo->prepare('SELECT is_verified, rejection_reason, rejected_at FROM workers WHERE worker_id = ?');
 $s->execute([$wid]);
-$verified = (bool) $s->fetchColumn();
+$me = $s->fetch() ?: [];
+$verified = !empty($me['is_verified']);
+$rejection = (!$verified && !empty($me['rejected_at'])) ? (string) $me['rejection_reason'] : null;
 
 // ---- Actions: apply to an open job, or answer an invitation ---------------
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -87,7 +89,12 @@ include __DIR__ . '/../includes/subnav.php';
 <main class="container panel-page">
   <div class="page-head"><h1>Open jobs</h1></div>
 
-  <?php if (!$verified): ?>
+  <?php if ($rejection !== null): ?>
+    <div class="alert alert-error">
+      <strong>Your documents were rejected.</strong> Reason: <?= e($rejection) ?>
+      <a href="<?= e(url('profile.php')) ?>">Upload a new document</a>
+    </div>
+  <?php elseif (!$verified): ?>
     <div class="alert alert-error">Your profile is waiting for admin verification. Open jobs will show up here once you're verified.</div>
   <?php else: ?>
 

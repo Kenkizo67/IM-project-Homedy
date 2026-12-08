@@ -10,9 +10,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $wid = (int) ($_POST['worker_id'] ?? 0);
     if (!csrf_check($_POST['csrf'] ?? null)) {
         flash('error', 'Your session expired. Please try again.');
+    } elseif ($action === 'reject') {
+        $reason = trim((string) ($_POST['reason'] ?? ''));
+        if ($reason === '' || mb_strlen($reason) > 500) {
+            flash('error', 'Please write the reason for rejecting (up to 500 characters).');
+        } elseif (reject_worker($pdo, $wid, $reason)) {
+            flash('success', 'Worker rejected. They can see your note and were notified by email.');
+        } else {
+            flash('error', 'Could not reject that worker.');
+        }
     } elseif ($action === 'verify' || $action === 'unverify') {
         if ($action === 'verify') {
-            $stmt = $pdo->prepare('UPDATE workers SET is_verified = 1 WHERE worker_id = ? AND is_verified = 0');
+            $stmt = $pdo->prepare('UPDATE workers SET is_verified = 1, rejection_reason = NULL, rejected_at = NULL WHERE worker_id = ? AND is_verified = 0');
             $stmt->execute([$wid]);
             if ($stmt->rowCount() === 1) {
                 notify_worker_verified($pdo, $wid);
@@ -27,7 +36,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $stmt = $pdo->prepare(
-    "SELECT w.worker_id, w.address, w.contact_number, w.is_verified, w.date_registered,
+    "SELECT w.worker_id, w.address, w.contact_number, w.is_verified, w.rejection_reason, w.rejected_at, w.date_registered,
             u.username, u.first_name, u.last_name, u.email,
             (SELECT COUNT(*) FROM request_workers rw JOIN job_requests r ON r.request_id = rw.request_id WHERE rw.worker_id = w.worker_id AND rw.status = 'selected' AND r.status = 'accepted')  AS active_jobs,
             (SELECT COUNT(*) FROM request_workers rw WHERE rw.worker_id = w.worker_id AND rw.status = 'done') AS done_jobs,
@@ -66,7 +75,7 @@ include __DIR__ . '/../includes/subnav.php';
   </div>
 
   <div class="card form-card">
-    <p><?= $w['is_verified'] ? '<span class="chip chip-accepted">Verified</span>' : '<span class="chip chip-pending">Pending verification</span>' ?></p>
+    <p><?= $w['is_verified'] ? '<span class="chip chip-accepted">Verified</span>' : ($w['rejected_at'] ? '<span class="chip chip-rejected">Rejected</span>' : '<span class="chip chip-pending">Pending verification</span>') ?></p>
     <dl class="details">
       <dt>Username</dt><dd>@<?= e($w['username']) ?></dd>
       <dt>Email</dt><dd><?= e($w['email']) ?></dd>
@@ -113,6 +122,23 @@ include __DIR__ . '/../includes/subnav.php';
         <button class="btn btn-primary" type="submit" <?= $docs ? '' : "onclick=\"return confirm('This worker submitted no documents. Verify anyway?');\"" ?>>Verify worker</button>
       <?php endif; ?>
     </form>
+
+    <?php if (!$w['is_verified']): ?>
+      <form method="post" id="reject" style="margin-top:20px">
+        <?= csrf_field() ?>
+        <input type="hidden" name="worker_id" value="<?= (int) $w['worker_id'] ?>">
+        <input type="hidden" name="action" value="reject">
+        <?php if ($w['rejected_at']): ?>
+          <div class="alert alert-error"><strong>Rejected <?= e(fmt_dt($w['rejected_at'])) ?>:</strong> <?= nl2br(e($w['rejection_reason'])) ?></div>
+        <?php endif; ?>
+        <div class="field">
+          <label for="reason"><?= $w['rejected_at'] ? 'Update rejection note' : 'Reject with a note' ?> <span class="required-flag">required</span></label>
+          <textarea id="reason" name="reason" rows="3" maxlength="500" required placeholder="e.g. NBI clearance is expired"></textarea>
+          <small class="muted">The worker sees this on their profile and by email.</small>
+        </div>
+        <button class="btn btn-danger" type="submit">Reject worker</button>
+      </form>
+    <?php endif; ?>
   </div>
 </main>
 <?php include __DIR__ . '/../includes/footer.php'; ?>

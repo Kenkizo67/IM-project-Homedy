@@ -21,15 +21,30 @@ foreach ($pdo->query('SELECT worker_id, category_id FROM worker_skills')->fetchA
     $skillMap[(int) $row['worker_id']][] = (int) $row['category_id'];
 }
 
+// Coming from "Request this worker": pre-pick that verified worker.
+$preWorker = (int) ($_GET['worker'] ?? 0);
+$preName = null;
+$preAllowed = [];
+foreach ($pickable as $p) {
+    if ((int) $p['worker_id'] === $preWorker) {
+        $preName = $p['first_name'] . ' ' . $p['last_name'];
+        $preAllowed = $skillMap[$preWorker] ?? [];
+    }
+}
+
 $errors = [];
 $old = [
     'category_id'    => (int) ($_GET['category'] ?? 0),
     'description'    => '',
     'price'          => '',
     'workers_needed' => 1,
-    'invite'         => [],
+    'invite'         => $preName !== null ? [$preWorker] : [],
     'open_to_all'    => false,
 ];
+if ($preName !== null && !in_array($old['category_id'], $preAllowed, true)) {
+    // Default to the worker's only skill; otherwise let the customer choose one of theirs.
+    $old['category_id'] = count($preAllowed) === 1 ? $preAllowed[0] : 0;
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $old['category_id']    = (int) ($_POST['category_id'] ?? 0);
@@ -89,6 +104,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $ins->execute([$requestId, $wid, now_sql()]);
             }
             $pdo->commit();
+            foreach ($old['invite'] as $wid) {
+                notify_worker_user($pdo, $wid, 'A customer picked you for a new job request. Open it to accept or decline.', 'worker/open_jobs.php');
+            }
         } catch (Throwable $e) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
@@ -116,6 +134,9 @@ include __DIR__ . '/../includes/subnav.php';
 <main class="container panel-page">
   <div class="card form-card">
     <h1>Post a job request</h1>
+    <?php if ($preName !== null && $_SERVER['REQUEST_METHOD'] !== 'POST'): ?>
+      <div class="alert alert-success">Requesting <b><?= e($preName) ?></b>. Choose the service<?= count($preAllowed) === 1 ? '' : ' (one they offer)' ?> and describe the job. Only they can see it unless you tick "Also let other qualified workers apply".</div>
+    <?php endif; ?>
     <p class="muted">Tell workers what you need done and what you will pay. Your address is shared only with the workers you accept.</p>
 
     <?php if ($errors): ?>

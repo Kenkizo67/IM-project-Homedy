@@ -72,6 +72,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $role === 'worker' && ($_POST['acti
             try {
                 $pdo->beginTransaction();
                 $moved = store_documents($pdo, $wid, $items);
+                // New documents put a rejected worker back in the admin's review queue.
+                $pdo->prepare('UPDATE workers SET rejection_reason = NULL, rejected_at = NULL WHERE worker_id = ? AND is_verified = 0')->execute([$wid]);
                 $pdo->commit();
                 flash('success', 'Documents uploaded. An admin will review them.');
                 redirect('profile.php');
@@ -93,6 +95,7 @@ $user = $stmt->fetch();
 $contact = null;
 $address = null;
 $verified = null;
+$rejection = null;
 $skills = [];
 $docs = [];
 $docErrors = [];
@@ -104,12 +107,13 @@ if ($role === 'customer') {
     $address = $p['address'] ?? null;
     $contact = $p['contact_number'] ?? null;
 } elseif ($role === 'worker') {
-    $s = $pdo->prepare('SELECT worker_id, address, contact_number, is_verified FROM workers WHERE user_id = ?');
+    $s = $pdo->prepare('SELECT worker_id, address, contact_number, is_verified, rejection_reason, rejected_at FROM workers WHERE user_id = ?');
     $s->execute([$uid]);
     $p = $s->fetch() ?: [];
     $address  = $p['address'] ?? null;
     $contact  = $p['contact_number'] ?? null;
     $verified = !empty($p['is_verified']);
+    $rejection = (!$verified && !empty($p['rejected_at'])) ? (string) $p['rejection_reason'] : null;
     if (!empty($p['worker_id'])) {
         $k = $pdo->prepare(
             'SELECT c.category_name FROM worker_skills ws
@@ -143,7 +147,7 @@ include __DIR__ . '/includes/subnav.php';
         <h1 style="margin:0;font-size:1.6rem"><?= e($user['first_name'] . ' ' . $user['last_name']) ?></h1>
         <span class="chip chip-accepted"><?= e(ucfirst($user['role'])) ?></span>
         <?php if ($verified !== null): ?>
-          <?= $verified ? '<span class="chip chip-accepted">Verified</span>' : '<span class="chip chip-pending">Pending verification</span>' ?>
+          <?= $verified ? '<span class="chip chip-accepted">Verified</span>' : ($rejection !== null ? '<span class="chip chip-rejected">Documents rejected</span>' : '<span class="chip chip-pending">Pending verification</span>') ?>
         <?php endif; ?>
       </div>
     </div>
@@ -168,6 +172,13 @@ include __DIR__ . '/includes/subnav.php';
   <?php if ($role === 'worker'): ?>
   <div class="card form-card" style="margin-top:20px">
     <h2 style="font-size:1.25rem">My verification documents</h2>
+    <?php if ($rejection !== null): ?>
+      <div class="alert alert-error" role="alert">
+        <strong>An admin could not verify your documents.</strong><br>
+        Reason: <?= nl2br(e($rejection)) ?><br>
+        Please upload a new document below. Your profile goes back to review once you do.
+      </div>
+    <?php endif; ?>
     <?php if ($docErrors): ?>
       <div class="alert alert-error" role="alert"><ul><?php foreach ($docErrors as $err): ?><li><?= e($err) ?></li><?php endforeach; ?></ul></div>
     <?php endif; ?>

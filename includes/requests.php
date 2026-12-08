@@ -82,6 +82,8 @@ function select_worker(PDO $pdo, int $requestId, int $workerId, string $from, ?i
         $pdo->commit();
         if ($from === 'invited') {
             notify_worker_accepted($pdo, $requestId, $workerId, false);   // a worker the customer picked said yes
+        } else {
+            notify_worker_user($pdo, $workerId, "The customer accepted you for request #$requestId. You're on the job!", 'worker/my_jobs.php');
         }
         return 'ok';
     } catch (Throwable $e) {
@@ -99,7 +101,11 @@ function reject_applicant(PDO $pdo, int $requestId, int $workerId, int $customer
                         WHERE request_id = ? AND worker_id = ? AND status = 'applied'
                           AND request_id IN (SELECT request_id FROM job_requests WHERE request_id = ? AND customer_id = ?)");
     $s->execute([now_sql(), $requestId, $workerId, $requestId, $customerId]);
-    return $s->rowCount() === 1;
+    if ($s->rowCount() === 1) {
+        notify_worker_user($pdo, $workerId, "The customer did not select you for request #$requestId.", 'worker/my_jobs.php');
+        return true;
+    }
+    return false;
 }
 
 /** An invited worker says no. */
