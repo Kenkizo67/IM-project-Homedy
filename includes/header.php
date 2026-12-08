@@ -9,13 +9,15 @@ $flash     = get_flash();
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#131a22">
+  <meta name="color-scheme" content="dark">
   <title><?= e($pageTitle) ?> · <?= e(APP_NAME) ?></title>
   <link rel="stylesheet" href="<?= e(url('assets/style.css')) ?>">
 </head>
 <body class="<?= e($bodyClass) ?>">
 <header class="site-header">
   <div class="container nav">
-    <a class="brand" href="<?= e(url('index.php')) ?>"><span class="brand-mark">⌂</span><?= e(APP_NAME) ?></a>
+    <a class="brand" href="<?= e(url('index.php')) ?>"><span class="brand-mark">H</span><span>HOME<span class="accent">DY</span></span></a>
     <nav class="nav-links">
       <a href="<?= e(url('index.php')) ?>#how">How it works</a>
       <a href="<?= e(url('index.php')) ?>#services">Services</a>

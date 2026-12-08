@@ -25,10 +25,15 @@ if ($_SESSION['role'] === 'admin') {
     ];
 }
 ?>
-<div class="subnav">
-  <div class="container subnav-inner">
+<nav class="subnav" aria-label="Dashboard">
+  <a class="subnav-mark" href="<?= e(url(dashboard_path($_SESSION['role']))) ?>" aria-label="HomeDy">H</a>
+  <div class="subnav-inner">
+    <?php $icons = ['dashboard' => '▦', 'workers' => '👷', 'customers' => '👥', 'reports' => '📊', 'profile' => '👤',
+                    'open' => '🔎', 'jobs' => '📋', 'new' => '➕', 'requests' => '📋']; ?>
     <?php foreach ($navLinks as $key => [$label, $path]): ?>
-      <a href="<?= e(url($path)) ?>" class="<?= ($activeNav ?? '') === $key ? 'active' : '' ?>"><?= e($label) ?></a>
+      <a href="<?= e(url($path)) ?>" class="item <?= ($activeNav ?? '') === $key ? 'active' : '' ?>"<?= ($activeNav ?? '') === $key ? ' aria-current="page"' : '' ?>>
+        <span class="ic" aria-hidden="true"><?= $icons[$key] ?? '•' ?></span><span><?= e($label) ?></span>
+      </a>
     <?php endforeach; ?>
   </div>
-</div>
+</nav>

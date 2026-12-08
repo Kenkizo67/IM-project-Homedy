@@ -106,17 +106,17 @@ include __DIR__ . '/../includes/subnav.php';
   <h2 class="section-title">People</h2>
   <div class="charts">
     <?= pie_card('Workers', [
-        ['label' => 'Verified, on a job',      'value' => $workersBusy,    'color' => '#1f5c4a', 'text' => '#ffffff'],
-        ['label' => 'Verified, available',     'value' => $workersFree,    'color' => '#7fb8a3', 'text' => '#12332a'],
-        ['label' => 'Awaiting verification',   'value' => $workersPending, 'color' => '#e2a92f', 'text' => '#3a2a00',
+        ['label' => 'Verified, on a job',      'value' => $workersBusy,    'color' => '#3ddc97', 'text' => '#06251a'],
+        ['label' => 'Verified, available',     'value' => $workersFree,    'color' => '#2f7f66', 'text' => '#ffffff'],
+        ['label' => 'Awaiting verification',   'value' => $workersPending, 'color' => '#f5a524', 'text' => '#2b1c00',
          'href' => url('admin/workers.php?status=pending')],
-        ['label' => 'Rejected (needs new documents)', 'value' => $workersRejected, 'color' => '#b3402f', 'text' => '#ffffff',
+        ['label' => 'Rejected (needs new documents)', 'value' => $workersRejected, 'color' => '#e5484d', 'text' => '#ffffff',
          'href' => url('admin/workers.php?status=rejected')],
     ]) ?>
     <?= pie_card('Customers', [
-        ['label' => 'Request in progress',     'value' => $customersActive, 'color' => '#d4673e', 'text' => '#ffffff'],
-        ['label' => 'Past requests only',      'value' => $customersPast,   'color' => '#eeb08f', 'text' => '#4a1d0a'],
-        ['label' => 'No requests yet',         'value' => $customersNone,   'color' => '#b9b2a4', 'text' => '#2b2a26'],
+        ['label' => 'Request in progress',     'value' => $customersActive, 'color' => '#5aa9ff', 'text' => '#06223d'],
+        ['label' => 'Past requests only',      'value' => $customersPast,   'color' => '#2f5f94', 'text' => '#ffffff'],
+        ['label' => 'No requests yet',         'value' => $customersNone,   'color' => '#4b5766', 'text' => '#ffffff'],
     ]) ?>
   </div>
 

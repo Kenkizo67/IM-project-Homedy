@@ -26,8 +26,8 @@ function pie_card(string $title, array $slices): string
     $svg = '<svg class="pie" viewBox="0 0 200 200" role="img" aria-label="' . e($title . '. ' . implode(', ', $summary)) . '">';
 
     if ($total <= 0) {
-        $svg .= '<circle cx="100" cy="100" r="94" fill="#ece7dc"/>'
-              . '<text x="100" y="105" text-anchor="middle" font-size="14" fill="#5e6b66">No data yet</text>';
+        $svg .= '<circle cx="100" cy="100" r="94" fill="#222b36"/>'
+              . '<text x="100" y="105" text-anchor="middle" font-size="14" fill="#8b98a7">No data yet</text>';
     } else {
         $nonZero = array_values(array_filter($slices, fn($s) => (int) $s['value'] > 0));
         if (count($nonZero) === 1) {
@@ -47,7 +47,7 @@ function pie_card(string $title, array $slices): string
                 $y2 = $cy + $r * sin($end);
                 $large = $sweep > M_PI ? 1 : 0;
                 $svg .= sprintf(
-                    '<path d="M%.2f %.2f L%.2f %.2f A%.2f %.2f 0 %d 1 %.2f %.2f Z" fill="%s" stroke="#fff" stroke-width="2"><title>%s</title></path>',
+                    '<path d="M%.2f %.2f L%.2f %.2f A%.2f %.2f 0 %d 1 %.2f %.2f Z" fill="%s" stroke="#161d26" stroke-width="2"><title>%s</title></path>',
                     $cx, $cy, $x1, $y1, $r, $r, $large, $x2, $y2, e($s['color']),
                     e($s['label'] . ': ' . $s['value'] . ' (' . round($share * 100) . '%)')
                 );
