@@ -1,11 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/init.php';
 
-// Logged-in users can change their password from the profile page instead.
-if (is_logged_in()) {
-    redirect('profile.php');
-}
-
 const FP_MAX_ATTEMPTS = 5;
 const FP_LOCK_SECONDS = 60;
 
@@ -56,13 +51,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $match  = $row && strlen($stored) >= 7 && strlen($given) >= 7 && hash_equals($stored, $given);
 
             if ($match) {
-                db()->prepare('UPDATE users SET password_hash = ? WHERE user_id = ?')
-                    ->execute([password_hash($new, PASSWORD_DEFAULT), (int) $row['user_id']]);
                 $_SESSION['fp_attempts'] = 0;
-                flash('success', 'Your password has been reset. You can log in with your new password.');
-                redirect('login.php');
-            }
-
+                $uid = (int) $row['user_id'];
+                $recent = db()->prepare('SELECT COUNT(*) FROM password_changes WHERE user_id = ? AND created_at > ?');
+                $recent->execute([$uid, date('Y-m-d H:i:s', time() - 60)]);
+                if ((int) $recent->fetchColumn() > 0) {
+                    $errors[] = 'A confirmation email was just sent. Please wait a minute before asking for another.';
+                } else {
+                    $fn = db()->prepare('SELECT first_name FROM users WHERE user_id = ?');
+                    $fn->execute([$uid]);
+                    // The password is NOT changed here. It changes only after the emailed link is confirmed.
+                    $token = request_password_change(db(), $uid, $new);
+                    if (send_password_confirmation($old['email'], (string) $fn->fetchColumn(), $token)) {
+                        flash('success', 'We emailed a confirmation link to ' . $old['email'] . '. Your password changes only after you open it (valid for ' . PW_CHANGE_MINUTES . ' minutes).');
+                        redirect('login.php');
+                    }
+                    db()->prepare('DELETE FROM password_changes WHERE user_id = ?')->execute([$uid]);
+                    $errors[] = 'We could not send the confirmation email, so nothing was changed. Please check the email settings and try again.';
+                }
+            } else {
             $_SESSION['fp_attempts'] = (int) ($_SESSION['fp_attempts'] ?? 0) + 1;
             if ($_SESSION['fp_attempts'] >= FP_MAX_ATTEMPTS) {
                 $_SESSION['fp_attempts'] = 0;
@@ -70,6 +77,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             // Same message for every kind of mismatch, so it never reveals which detail was wrong.
             $errors[] = 'We could not match those details. Check your username, email and contact number.';
+            }
         } catch (PDOException $ex) {
             error_log('Forgot password failed: ' . $ex->getMessage());
             $errors[] = 'Could not reach the database. Please try again.';
@@ -87,7 +95,7 @@ include __DIR__ . '/includes/header.php';
 <main class="auth-wrap">
   <div class="auth-card">
     <h1>Forgot your password?</h1>
-    <p class="muted">Enter the details you registered with to prove it's you, then choose a new password.</p>
+    <p class="muted">Enter the details you registered with to prove it's you, then choose a new password. We'll email you a link to confirm it.</p>
 
     <?php if ($errors): ?>
       <div class="alert alert-error" role="alert">
@@ -118,7 +126,7 @@ include __DIR__ . '/includes/header.php';
         <label for="confirm_password">Confirm new password</label>
         <input id="confirm_password" type="password" name="confirm_password" minlength="8" maxlength="72" required autocomplete="new-password">
       </div>
-      <button type="submit" class="btn btn-primary btn-block">Reset password</button>
+      <button type="submit" class="btn btn-primary btn-block">Send confirmation email</button>
     </form>
 
     <p class="note" style="margin-top:14px">Back to <a href="<?= e(url('login.php')) ?>">log in</a>. Admin accounts can't be reset here.</p>

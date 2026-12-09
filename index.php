@@ -49,23 +49,6 @@ include __DIR__ . '/includes/header.php';
           <?php endif; ?>
         </div>
       </div>
-      <div class="hero-card" aria-hidden="true">
-        <div class="mini-job">
-          <span class="chip chip-pending">Pending</span>
-          <strong>Leaking kitchen faucet</strong>
-          <small>Plumber · requested today</small>
-        </div>
-        <div class="mini-job">
-          <span class="chip chip-accepted">Accepted</span>
-          <strong>Weekly house cleaning</strong>
-          <small>Housekeeper · accepted</small>
-        </div>
-        <div class="mini-job">
-          <span class="chip chip-done">Completed</span>
-          <strong>Garden trimming</strong>
-          <small>Gardener · paid</small>
-        </div>
-      </div>
     </div>
   </section>
 

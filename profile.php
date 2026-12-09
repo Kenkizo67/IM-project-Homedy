@@ -46,23 +46,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'chang
             $pwErrors[] = 'Your new password must be different from your current one.';
         } else {
             $_SESSION['pw_attempts'] = 0;
-            // Throttle: one confirmation email per minute.
-            $recent = $pdo->prepare('SELECT COUNT(*) FROM password_changes WHERE user_id = ? AND created_at > ?');
-            $recent->execute([$uid, date('Y-m-d H:i:s', time() - 60)]);
-            if ((int) $recent->fetchColumn() > 0) {
-                $pwErrors[] = 'A confirmation email was just sent. Please wait a minute before asking for another.';
-            } else {
-                $mailTo = $pdo->prepare('SELECT email, first_name FROM users WHERE user_id = ?');
-                $mailTo->execute([$uid]);
-                $acct = $mailTo->fetch();
-                // The password is NOT changed here. It is only stored (hashed) until the emailed link is confirmed.
-                $token = request_password_change($pdo, $uid, $new);
-                if (send_password_confirmation($acct['email'], $acct['first_name'], $token)) {
-                    flash('success', 'We emailed a confirmation link to ' . $acct['email'] . '. Your password will change only after you open that link (valid for ' . PW_CHANGE_MINUTES . ' minutes).');
-                    redirect('profile.php');
-                }
-                $pwErrors[] = 'We could not send the confirmation email, so your password was not changed. Please check the email settings and try again.';
-            }
+            $pdo->prepare('UPDATE users SET password_hash = ? WHERE user_id = ?')
+                ->execute([password_hash($new, PASSWORD_DEFAULT), $uid]);
+            session_regenerate_id(true);
+            notify_user($uid, 'Your password was changed.', 'profile.php');
+            $acct = $pdo->prepare('SELECT email, first_name FROM users WHERE user_id = ?');
+            $acct->execute([$uid]);
+            $acct = $acct->fetch();
+            send_password_changed_notice($acct['email'], $acct['first_name']);   // notice only, no link
+            flash('success', 'Your password was changed.');
+            redirect('profile.php');
         }
     }
 }
@@ -148,6 +141,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'updat
     }
 }
 
+$docErrors = [];
+
 // ---- Upload more documents (workers) --------------------------------------
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $role === 'worker' && ($_POST['action'] ?? '') === 'upload_documents') {
     $tooBig = empty($_POST) && empty($_FILES) && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0;
@@ -193,7 +188,6 @@ $verified = null;
 $rejection = null;
 $skills = [];
 $docs = [];
-$docErrors = [];
 
 if ($role === 'customer') {
     $s = $pdo->prepare('SELECT address, contact_number FROM customers WHERE user_id = ?');
@@ -244,6 +238,8 @@ if (($_POST['action'] ?? '') === 'update_profile' && $profErrors) {
     $form = array_merge($form, $_POST);   // keep what the person typed
 }
 
+$editing = $profErrors || (($_GET['edit'] ?? '') === '1');
+
 $initials = strtoupper(mb_substr($user['first_name'], 0, 1) . mb_substr($user['last_name'], 0, 1));
 
 $pageTitle = 'My profile';
@@ -264,6 +260,7 @@ include __DIR__ . '/includes/subnav.php';
       </div>
     </div>
 
+    <?php if (!$editing): ?>
     <dl class="details">
       <dt>Full name</dt><dd><?= e($user['first_name'] . ' ' . $user['last_name']) ?></dd>
       <dt>Username</dt><dd>@<?= e($user['username']) ?></dd>
@@ -279,8 +276,11 @@ include __DIR__ . '/includes/subnav.php';
         </dd>
       <?php endif; ?>
     </dl>
+    <div style="margin-top:18px"><a class="btn btn-primary" href="<?= e(url('profile.php?edit=1')) ?>">Edit profile</a></div>
+    <?php endif; ?>
   </div>
 
+  <?php if ($editing): ?>
   <div class="card form-card" style="margin-top:20px">
     <h2 style="font-size:1.25rem">Edit profile</h2>
     <?php if ($profErrors): ?>
@@ -329,9 +329,13 @@ include __DIR__ . '/includes/subnav.php';
         </div>
       </div>
       <?php endif; ?>
-      <button type="submit" class="btn btn-primary">Save changes</button>
+      <div class="cta-row">
+        <button type="submit" class="btn btn-primary">Save changes</button>
+        <a class="btn btn-outline" href="<?= e(url('profile.php')) ?>">Cancel</a>
+      </div>
     </form>
   </div>
+  <?php endif; ?>
 
   <?php if ($role === 'worker'): ?>
   <div class="card form-card" style="margin-top:20px">
@@ -365,7 +369,7 @@ include __DIR__ . '/includes/subnav.php';
 
   <div class="card form-card" style="margin-top:20px">
     <h2 style="font-size:1.25rem">Change password</h2>
-    <p class="muted">For your security, we'll email you a confirmation link. Your password changes only after you open it.</p>
+    <p class="muted">Enter your current password to set a new one. We'll email you a notice when it changes. Forgot it? <a href="<?= e(url('forgot_password.php')) ?>">Reset it by email</a>.</p>
 
     <?php if ($pwErrors): ?>
       <div class="alert alert-error" role="alert">
@@ -389,7 +393,7 @@ include __DIR__ . '/includes/subnav.php';
         <label for="confirm_password">Confirm new password</label>
         <input id="confirm_password" type="password" name="confirm_password" minlength="8" maxlength="72" required autocomplete="new-password">
       </div>
-      <button type="submit" class="btn btn-primary">Send confirmation email</button>
+      <button type="submit" class="btn btn-primary">Change password</button>
     </form>
   </div>
 </main>
