@@ -23,9 +23,9 @@
   --side: 84px;
 }
 
-/* Scale the complete interface consistently by 32% while viewing. */
+/* Scale the complete interface consistently by 112.2% while viewing. */
 @media screen {
-  html { zoom: 1.32; }
+  html { zoom: 1.122; }
 }
 
 * { box-sizing: border-box; }
