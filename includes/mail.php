@@ -328,3 +328,60 @@ function send_payment_reminders(PDO $pdo): int
     }
     return $sent;
 }
+
+// ---- Password change confirmation ------------------------------------------
+
+const PW_CHANGE_MINUTES = 30;
+
+/** Full web address of a page, for links inside emails. */
+function mail_abs_url(string $path): string
+{
+    if (APP_URL !== '') {
+        return rtrim(APP_URL, '/') . '/' . ltrim($path, '/');
+    }
+    $https = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+    return ($https ? 'https://' : 'http://') . ($_SERVER['HTTP_HOST'] ?? 'localhost') . url($path);
+}
+
+/**
+ * Stores the new password (hashed) as PENDING and returns the secret token to put in the email.
+ * The users table is not touched until the link is confirmed. Only the token's hash is stored.
+ */
+function request_password_change(PDO $pdo, int $userId, string $newPassword): string
+{
+    $token = bin2hex(random_bytes(32));
+    $pdo->prepare('DELETE FROM password_changes WHERE user_id = ?')->execute([$userId]);
+    $pdo->prepare('INSERT INTO password_changes (user_id, new_hash, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?)')
+        ->execute([
+            $userId,
+            password_hash($newPassword, PASSWORD_DEFAULT),
+            hash('sha256', $token),
+            date('Y-m-d H:i:s'),
+            date('Y-m-d H:i:s', time() + PW_CHANGE_MINUTES * 60),
+        ]);
+    return $token;
+}
+
+function send_password_confirmation(string $email, string $firstName, string $token): bool
+{
+    $link = mail_abs_url('confirm_password.php?token=' . $token);
+    return send_mail(
+        $email,
+        APP_NAME . ': confirm your password change',
+        "Hi $firstName,\n\nWe received a request to change your " . APP_NAME . " password.\n\n"
+        . "To confirm the change, open this link (valid for " . PW_CHANGE_MINUTES . " minutes):\n$link\n\n"
+        . "Your password will NOT change until you open the link. If you did not ask for this, ignore this email "
+        . "and consider changing your password, because someone may know your current one."
+        . mail_sign()
+    );
+}
+
+function send_password_changed_notice(string $email, string $firstName): void
+{
+    send_mail(
+        $email,
+        APP_NAME . ': your password was changed',
+        "Hi $firstName,\n\nYour " . APP_NAME . " password was just changed. You can now log in with the new password."
+        . "\n\nIf this wasn't you, reset your password right away." . mail_link('login.php') . mail_sign()
+    );
+}

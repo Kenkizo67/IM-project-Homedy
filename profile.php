@@ -5,8 +5,8 @@ if (!is_logged_in()) {
     redirect('login.php');
 }
 
-const PW_MAX_ATTEMPTS = 5;
-const PW_LOCK_SECONDS = 60;
+const PW_MAX_ATTEMPTS = 10;
+const PW_LOCK_SECONDS = 15;
 
 $pdo  = db();
 $uid  = (int) $_SESSION['user_id'];
@@ -42,13 +42,108 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'chang
                 $_SESSION['pw_locked_until'] = time() + PW_LOCK_SECONDS;
             }
             $pwErrors[] = 'Your current password is incorrect.';
+        } elseif (password_verify($new, $hash)) {
+            $pwErrors[] = 'Your new password must be different from your current one.';
         } else {
-            $pdo->prepare('UPDATE users SET password_hash = ? WHERE user_id = ?')
-                ->execute([password_hash($new, PASSWORD_DEFAULT), $uid]);
             $_SESSION['pw_attempts'] = 0;
-            session_regenerate_id(true);
-            flash('success', 'Your password has been changed.');
+            // Throttle: one confirmation email per minute.
+            $recent = $pdo->prepare('SELECT COUNT(*) FROM password_changes WHERE user_id = ? AND created_at > ?');
+            $recent->execute([$uid, date('Y-m-d H:i:s', time() - 60)]);
+            if ((int) $recent->fetchColumn() > 0) {
+                $pwErrors[] = 'A confirmation email was just sent. Please wait a minute before asking for another.';
+            } else {
+                $mailTo = $pdo->prepare('SELECT email, first_name FROM users WHERE user_id = ?');
+                $mailTo->execute([$uid]);
+                $acct = $mailTo->fetch();
+                // The password is NOT changed here. It is only stored (hashed) until the emailed link is confirmed.
+                $token = request_password_change($pdo, $uid, $new);
+                if (send_password_confirmation($acct['email'], $acct['first_name'], $token)) {
+                    flash('success', 'We emailed a confirmation link to ' . $acct['email'] . '. Your password will change only after you open that link (valid for ' . PW_CHANGE_MINUTES . ' minutes).');
+                    redirect('profile.php');
+                }
+                $pwErrors[] = 'We could not send the confirmation email, so your password was not changed. Please check the email settings and try again.';
+            }
+        }
+    }
+}
+
+// ---- Update profile info (email is not editable) ---------------------------
+$profErrors = [];
+$categories = [];
+if ($role === 'worker') {
+    $categories = $pdo->query('SELECT category_id, category_name FROM service_categories ORDER BY category_name')->fetchAll();
+}
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'update_profile') {
+    $in = [];
+    foreach (['first_name', 'last_name', 'username', 'address', 'contact_number'] as $f) {
+        $in[$f] = trim((string) ($_POST[$f] ?? ''));
+    }
+    $in['skills'] = array_values(array_unique(array_map('intval', (array) ($_POST['skills'] ?? []))));
+
+    if (!csrf_check($_POST['csrf'] ?? null)) {
+        $profErrors[] = 'Your session expired. Please try again.';
+    }
+    if ($in['first_name'] === '' || mb_strlen($in['first_name']) > 50) {
+        $profErrors[] = 'First name is required (max 50 characters).';
+    }
+    if ($in['last_name'] === '' || mb_strlen($in['last_name']) > 50) {
+        $profErrors[] = 'Last name is required (max 50 characters).';
+    }
+    if (!preg_match('/^[A-Za-z0-9_]{3,50}$/', $in['username'])) {
+        $profErrors[] = 'Username must be 3–50 characters: letters, numbers and underscores only.';
+    }
+    if (!preg_match('/^[0-9+\-\s()]{7,20}$/', $in['contact_number'])) {
+        $profErrors[] = 'Please enter a valid contact number.';
+    }
+    if ($role !== 'admin' && ($in['address'] === '' || mb_strlen($in['address']) > 255)) {
+        $profErrors[] = 'Address is required (max 255 characters).';
+    }
+    if ($role === 'worker') {
+        $validIds = array_map('intval', array_column($categories, 'category_id'));
+        if (!$in['skills']) {
+            $profErrors[] = 'Please select at least one skill.';
+        } elseif (array_diff($in['skills'], $validIds)) {
+            $profErrors[] = 'One of the selected skills is not valid.';
+        }
+    }
+    if (!$profErrors) {
+        $dup = $pdo->prepare('SELECT COUNT(*) FROM users WHERE username = ? AND user_id <> ?');
+        $dup->execute([$in['username'], $uid]);
+        if ((int) $dup->fetchColumn() > 0) {
+            $profErrors[] = 'That username is already taken.';
+        }
+    }
+    if (!$profErrors) {
+        try {
+            $pdo->beginTransaction();
+            $pdo->prepare('UPDATE users SET first_name = ?, last_name = ?, username = ? WHERE user_id = ?')
+                ->execute([$in['first_name'], $in['last_name'], $in['username'], $uid]);
+            if ($role === 'customer') {
+                $pdo->prepare('UPDATE customers SET address = ?, contact_number = ? WHERE user_id = ?')
+                    ->execute([$in['address'], $in['contact_number'], $uid]);
+            } elseif ($role === 'worker') {
+                $pdo->prepare('UPDATE workers SET address = ?, contact_number = ? WHERE user_id = ?')
+                    ->execute([$in['address'], $in['contact_number'], $uid]);
+                $w = $pdo->prepare('SELECT worker_id FROM workers WHERE user_id = ?');
+                $w->execute([$uid]);
+                $wid = (int) $w->fetchColumn();
+                $pdo->prepare('DELETE FROM worker_skills WHERE worker_id = ?')->execute([$wid]);
+                $ins = $pdo->prepare('INSERT INTO worker_skills (worker_id, category_id) VALUES (?, ?)');
+                foreach ($in['skills'] as $cid) {
+                    $ins->execute([$wid, $cid]);
+                }
+            } else {
+                $pdo->prepare('INSERT INTO admins (user_id, contact_number) VALUES (?, ?) ON DUPLICATE KEY UPDATE contact_number = VALUES(contact_number)')
+                    ->execute([$uid, $in['contact_number']]);
+            }
+            $pdo->commit();
+            $_SESSION['first_name'] = $in['first_name'];
+            flash('success', 'Your profile has been updated.');
             redirect('profile.php');
+        } catch (PDOException $ex) {
+            if ($pdo->inTransaction()) { $pdo->rollBack(); }
+            error_log('Profile update failed: ' . $ex->getMessage());
+            $profErrors[] = $ex->getCode() === '23000' ? 'That username is already taken.' : 'Could not save your profile. Please try again.';
         }
     }
 }
@@ -132,6 +227,23 @@ if ($role === 'customer') {
     $contact = $s->fetchColumn() ?: null;
 }
 
+$form = [
+    'first_name'     => $user['first_name'],
+    'last_name'      => $user['last_name'],
+    'username'       => $user['username'],
+    'address'        => (string) $address,
+    'contact_number' => (string) $contact,
+    'skills'         => [],
+];
+if ($role === 'worker' && !empty($p['worker_id'])) {
+    $sk = $pdo->prepare('SELECT category_id FROM worker_skills WHERE worker_id = ?');
+    $sk->execute([(int) $p['worker_id']]);
+    $form['skills'] = array_map('intval', $sk->fetchAll(PDO::FETCH_COLUMN));
+}
+if (($_POST['action'] ?? '') === 'update_profile' && $profErrors) {
+    $form = array_merge($form, $_POST);   // keep what the person typed
+}
+
 $initials = strtoupper(mb_substr($user['first_name'], 0, 1) . mb_substr($user['last_name'], 0, 1));
 
 $pageTitle = 'My profile';
@@ -169,6 +281,58 @@ include __DIR__ . '/includes/subnav.php';
     </dl>
   </div>
 
+  <div class="card form-card" style="margin-top:20px">
+    <h2 style="font-size:1.25rem">Edit profile</h2>
+    <?php if ($profErrors): ?>
+      <div class="alert alert-error" role="alert"><ul><?php foreach ($profErrors as $err): ?><li><?= e($err) ?></li><?php endforeach; ?></ul></div>
+    <?php endif; ?>
+    <form method="post" novalidate>
+      <?= csrf_field() ?>
+      <input type="hidden" name="action" value="update_profile">
+      <div class="field">
+        <label for="first_name">First name</label>
+        <input id="first_name" name="first_name" maxlength="50" required value="<?= e($form['first_name']) ?>" autocomplete="given-name">
+      </div>
+      <div class="field">
+        <label for="last_name">Last name</label>
+        <input id="last_name" name="last_name" maxlength="50" required value="<?= e($form['last_name']) ?>" autocomplete="family-name">
+      </div>
+      <div class="field">
+        <label for="username">Username</label>
+        <input id="username" name="username" maxlength="50" required value="<?= e($form['username']) ?>" autocomplete="username">
+      </div>
+      <div class="field">
+        <label for="email_ro">Email address</label>
+        <input id="email_ro" value="<?= e($user['email']) ?>" disabled>
+        <small class="muted">Your email address can't be changed.</small>
+      </div>
+      <div class="field">
+        <label for="contact_number">Contact number</label>
+        <input id="contact_number" name="contact_number" maxlength="20" required value="<?= e($form['contact_number']) ?>" autocomplete="tel" inputmode="tel">
+      </div>
+      <?php if ($role !== 'admin'): ?>
+      <div class="field">
+        <label for="address">Address</label>
+        <input id="address" name="address" maxlength="255" required value="<?= e($form['address']) ?>" autocomplete="street-address">
+      </div>
+      <?php endif; ?>
+      <?php if ($role === 'worker'): ?>
+      <div class="field">
+        <label>Your skills <small class="muted">(select at least one)</small></label>
+        <div class="check-grid">
+          <?php foreach ($categories as $c): ?>
+            <label class="check">
+              <input type="checkbox" name="skills[]" value="<?= (int) $c['category_id'] ?>" <?= in_array((int) $c['category_id'], $form['skills'], true) ? 'checked' : '' ?>>
+              <span><?= e($c['category_name']) ?></span>
+            </label>
+          <?php endforeach; ?>
+        </div>
+      </div>
+      <?php endif; ?>
+      <button type="submit" class="btn btn-primary">Save changes</button>
+    </form>
+  </div>
+
   <?php if ($role === 'worker'): ?>
   <div class="card form-card" style="margin-top:20px">
     <h2 style="font-size:1.25rem">My verification documents</h2>
@@ -201,6 +365,7 @@ include __DIR__ . '/includes/subnav.php';
 
   <div class="card form-card" style="margin-top:20px">
     <h2 style="font-size:1.25rem">Change password</h2>
+    <p class="muted">For your security, we'll email you a confirmation link. Your password changes only after you open it.</p>
 
     <?php if ($pwErrors): ?>
       <div class="alert alert-error" role="alert">
@@ -224,7 +389,7 @@ include __DIR__ . '/includes/subnav.php';
         <label for="confirm_password">Confirm new password</label>
         <input id="confirm_password" type="password" name="confirm_password" minlength="8" maxlength="72" required autocomplete="new-password">
       </div>
-      <button type="submit" class="btn btn-primary">Update password</button>
+      <button type="submit" class="btn btn-primary">Send confirmation email</button>
     </form>
   </div>
 </main>
