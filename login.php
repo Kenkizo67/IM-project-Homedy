@@ -5,8 +5,8 @@ if (is_logged_in()) {
     redirect_to_dashboard();
 }
 
-const MAX_ATTEMPTS = 5;
-const LOCK_SECONDS = 60;
+const MAX_ATTEMPTS = 20;
+const LOCK_SECONDS = 15;
 
 $errors = [];
 $identifier = '';

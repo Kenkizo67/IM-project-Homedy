@@ -87,7 +87,7 @@ include __DIR__ . '/../includes/subnav.php';
   <div class="page-head"><h1>Find workers</h1></div>
   <p class="muted">Browse verified workers by service and rating, then request the one you want. Contact details stay private until you accept them.</p>
 
-  <form method="get" class="card form-card" style="margin-bottom:18px">
+  <form method="get" class="card form-card" style="margin-bottom:10px">
     <div class="grid-2">
       <div class="field">
         <label for="category">Service</label>

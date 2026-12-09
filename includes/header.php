@@ -19,8 +19,10 @@ $flash     = get_flash();
   <div class="container nav">
     <a class="brand" href="<?= e(url('index.php')) ?>"><span class="brand-mark">H</span><span>HOME<span class="accent">DY</span></span></a>
     <nav class="nav-links">
-      <a href="<?= e(url('index.php')) ?>#how">How it works</a>
-      <a href="<?= e(url('index.php')) ?>#services">Services</a>
+      <?php if (!is_logged_in()): ?>
+        <a href="<?= e(url('index.php')) ?>#how">How it works</a>
+        <a href="<?= e(url('index.php')) ?>#services">Services</a>
+      <?php endif; ?>
       <a href="<?= e(url('completed.php')) ?>">Completed jobs</a>
       <?php if (is_logged_in()): ?>
         <a href="<?= e(url(dashboard_path($_SESSION['role']))) ?>">Dashboard</a>

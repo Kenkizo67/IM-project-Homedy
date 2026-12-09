@@ -23,6 +23,11 @@
   --side: 84px;
 }
 
+/* Scale the complete interface consistently by 32% while viewing. */
+@media screen {
+  html { zoom: 1.32; }
+}
+
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
 body {
@@ -207,7 +212,7 @@ textarea, select, input[type=number] { width: 100%; padding: 11px 14px; font: in
 textarea { min-height: 130px; resize: vertical; }
 textarea:focus, select:focus, input[type=number]:focus { outline: none; border-color: var(--green); box-shadow: 0 0 0 3px var(--green-soft); }
 .req-actions select, .req-actions input[type=number] { width: auto; padding: 8px 12px; }
-.form-card { max-width: 640px; }
+.form-card { max-width: 720px; }
 
 /* ---- Admin ---- */
 .search-form { display: flex; gap: 8px; margin-bottom: 18px; flex-wrap: wrap; }
@@ -325,6 +330,7 @@ textarea:focus, select:focus, input[type=number]:focus { outline: none; border-c
 .bar-terra > span { background: var(--ok); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media print {
+  html { zoom: 1; }
   .site-header, .subnav, .site-footer, .no-print { display: none !important; }
   body { background: #fff; }
   .report-section { break-inside: avoid; }
