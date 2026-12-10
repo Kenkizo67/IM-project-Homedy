@@ -1,4 +1,5 @@
 <?php
+// PLACE THIS FILE IN: project root (top folder)  (profile.php)
 require_once __DIR__ . '/includes/init.php';
 
 if (!is_logged_in()) {
@@ -73,6 +74,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'updat
     }
     $in['skills'] = array_values(array_unique(array_map('intval', (array) ($_POST['skills'] ?? []))));
 
+    // Admins may change their email address once.
+    $newEmail = null;
+    $oldEmail = null;
+    if ($role === 'admin') {
+        $st = $pdo->prepare('SELECT u.email, a.email_changed FROM users u JOIN admins a ON a.user_id = u.user_id WHERE u.user_id = ?');
+        $st->execute([$uid]);
+        $cur = $st->fetch() ?: ['email' => '', 'email_changed' => 1];
+        $given = trim((string) ($_POST['email'] ?? ''));
+        if (!(int) $cur['email_changed'] && $given !== '' && strcasecmp($given, (string) $cur['email']) !== 0) {
+            $newEmail = $given;
+            $oldEmail = (string) $cur['email'];
+        }
+    }
+
     if (!csrf_check($_POST['csrf'] ?? null)) {
         $profErrors[] = 'Your session expired. Please try again.';
     }
@@ -106,11 +121,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'updat
             $profErrors[] = 'That username is already taken.';
         }
     }
+    if ($newEmail !== null && !$profErrors) {
+        if (!filter_var($newEmail, FILTER_VALIDATE_EMAIL) || mb_strlen($newEmail) > 100) {
+            $profErrors[] = 'Please enter a valid email address.';
+        } else {
+            $hs = $pdo->prepare('SELECT password_hash FROM users WHERE user_id = ?');
+            $hs->execute([$uid]);
+            if (!password_verify((string) ($_POST['email_password'] ?? ''), (string) $hs->fetchColumn())) {
+                $profErrors[] = 'Enter your current password to change your email address.';
+            } else {
+                $de = $pdo->prepare('SELECT COUNT(*) FROM users WHERE email = ? AND user_id <> ?');
+                $de->execute([$newEmail, $uid]);
+                if ((int) $de->fetchColumn() > 0) {
+                    $profErrors[] = 'That email address is already used by another account.';
+                }
+            }
+        }
+    }
+    $oldPhoto = (string) $pdo->query('SELECT photo FROM users WHERE user_id = ' . $uid)->fetchColumn() ?: null;
+    $newPhoto = $oldPhoto;          // what will be stored
+    $savedNow = null;               // a file written during this request (removed again if the save fails)
+    if (!$profErrors) {
+        if (($up = uploaded_photo()) !== null) {
+            [$savedNow, $photoErr] = save_profile_photo($up);
+            if ($photoErr !== null) {
+                $profErrors[] = $photoErr;
+            } else {
+                $newPhoto = $savedNow;
+            }
+        } elseif (!empty($_POST['remove_photo'])) {
+            $newPhoto = null;
+        }
+    }
     if (!$profErrors) {
         try {
             $pdo->beginTransaction();
-            $pdo->prepare('UPDATE users SET first_name = ?, last_name = ?, username = ? WHERE user_id = ?')
-                ->execute([$in['first_name'], $in['last_name'], $in['username'], $uid]);
+            $pdo->prepare('UPDATE users SET first_name = ?, last_name = ?, username = ?, photo = ? WHERE user_id = ?')
+                ->execute([$in['first_name'], $in['last_name'], $in['username'], $newPhoto, $uid]);
             if ($role === 'customer') {
                 $pdo->prepare('UPDATE customers SET address = ?, contact_number = ? WHERE user_id = ?')
                     ->execute([$in['address'], $in['contact_number'], $uid]);
@@ -128,13 +175,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'updat
             } else {
                 $pdo->prepare('INSERT INTO admins (user_id, contact_number) VALUES (?, ?) ON DUPLICATE KEY UPDATE contact_number = VALUES(contact_number)')
                     ->execute([$uid, $in['contact_number']]);
+                if ($newEmail !== null) {
+                    $pdo->prepare('UPDATE users SET email = ? WHERE user_id = ?')->execute([$newEmail, $uid]);
+                    $pdo->prepare('UPDATE admins SET email_changed = 1 WHERE user_id = ?')->execute([$uid]);
+                }
             }
             $pdo->commit();
+            if ($newPhoto !== $oldPhoto) {
+                delete_profile_photo($oldPhoto);
+            }
             $_SESSION['first_name'] = $in['first_name'];
+            if ($newEmail !== null) {
+                send_mail($oldEmail, APP_NAME . ': your email address was changed', "Hi {$in['first_name']},\n\nThe email address on your " . APP_NAME . " admin account was changed to $newEmail. If this was not you, contact the Superadmin right away." . mail_sign());
+                send_mail($newEmail, APP_NAME . ': email address updated', "Hi {$in['first_name']},\n\nThis address is now the email on your " . APP_NAME . " admin account." . mail_sign());
+            }
             flash('success', 'Your profile has been updated.');
             redirect('profile.php');
         } catch (PDOException $ex) {
             if ($pdo->inTransaction()) { $pdo->rollBack(); }
+            delete_profile_photo($savedNow);
             error_log('Profile update failed: ' . $ex->getMessage());
             $profErrors[] = $ex->getCode() === '23000' ? 'That username is already taken.' : 'Could not save your profile. Please try again.';
         }
@@ -178,7 +237,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $role === 'worker' && ($_POST['acti
 }
 
 // ---- Load profile ---------------------------------------------------------
-$stmt = $pdo->prepare('SELECT username, first_name, last_name, email, role FROM users WHERE user_id = ?');
+$stmt = $pdo->prepare('SELECT username, first_name, last_name, email, role, photo FROM users WHERE user_id = ?');
 $stmt->execute([$uid]);
 $user = $stmt->fetch();
 
@@ -240,6 +299,13 @@ if (($_POST['action'] ?? '') === 'update_profile' && $profErrors) {
 
 $editing = $profErrors || (($_GET['edit'] ?? '') === '1');
 
+$emailLocked = true;
+if ($role === 'admin') {
+    $ec = $pdo->prepare('SELECT email_changed FROM admins WHERE user_id = ?');
+    $ec->execute([$uid]);
+    $emailLocked = (int) $ec->fetchColumn() === 1;
+}
+
 $initials = strtoupper(mb_substr($user['first_name'], 0, 1) . mb_substr($user['last_name'], 0, 1));
 
 $pageTitle = 'My profile';
@@ -250,7 +316,7 @@ include __DIR__ . '/includes/subnav.php';
 <main class="container panel-page">
   <div class="card form-card">
     <div class="profile-head">
-      <div class="avatar" aria-hidden="true"><?= e($initials) ?></div>
+      <?= avatar_html($uid, $user['photo'], $initials, 'avatar-lg') ?>
       <div>
         <h1 style="margin:0;font-size:1.6rem"><?= e($user['first_name'] . ' ' . $user['last_name']) ?></h1>
         <span class="chip chip-accepted"><?= e(ucfirst($user['role'])) ?></span>
@@ -286,9 +352,22 @@ include __DIR__ . '/includes/subnav.php';
     <?php if ($profErrors): ?>
       <div class="alert alert-error" role="alert"><ul><?php foreach ($profErrors as $err): ?><li><?= e($err) ?></li><?php endforeach; ?></ul></div>
     <?php endif; ?>
-    <form method="post" novalidate>
+    <form method="post" enctype="multipart/form-data" novalidate>
       <?= csrf_field() ?>
       <input type="hidden" name="action" value="update_profile">
+      <div class="field">
+        <label for="photo">Profile picture</label>
+        <div class="photo-edit">
+          <?= avatar_html($uid, $user['photo'], $initials, 'avatar-lg') ?>
+          <div>
+            <input id="photo" type="file" name="photo" accept="image/jpeg,image/png,image/webp">
+            <small class="muted">JPG, PNG or WebP, up to <?= e(format_bytes(MAX_PHOTO_BYTES)) ?>. It is cropped to a square.</small>
+            <?php if ($user['photo']): ?>
+              <label class="check"><input type="checkbox" name="remove_photo" value="1"><span>Remove my current picture</span></label>
+            <?php endif; ?>
+          </div>
+        </div>
+      </div>
       <div class="field">
         <label for="first_name">First name</label>
         <input id="first_name" name="first_name" maxlength="50" required value="<?= e($form['first_name']) ?>" autocomplete="given-name">
@@ -302,9 +381,19 @@ include __DIR__ . '/includes/subnav.php';
         <input id="username" name="username" maxlength="50" required value="<?= e($form['username']) ?>" autocomplete="username">
       </div>
       <div class="field">
+        <?php if ($role === 'admin' && !$emailLocked): ?>
+        <label for="email">Email address</label>
+        <input id="email" type="email" name="email" maxlength="100" value="<?= e($_POST['email'] ?? $user['email']) ?>" autocomplete="email">
+        <small class="muted">You can change your email address only once.</small>
+      </div>
+      <div class="field">
+        <label for="email_password">Current password <small class="muted">(only needed if you change your email)</small></label>
+        <input id="email_password" type="password" name="email_password" autocomplete="current-password">
+        <?php else: ?>
         <label for="email_ro">Email address</label>
         <input id="email_ro" value="<?= e($user['email']) ?>" disabled>
-        <small class="muted">Your email address can't be changed.</small>
+        <small class="muted"><?= $role === 'admin' ? 'You already used your one-time email change.' : "Your email address can't be changed." ?></small>
+        <?php endif; ?>
       </div>
       <div class="field">
         <label for="contact_number">Contact number</label>

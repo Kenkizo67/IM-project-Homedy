@@ -1,4 +1,5 @@
 <?php
+// PLACE THIS FILE IN: admin/  (admin/customers.php)
 require_once __DIR__ . '/../includes/init.php';
 require_role('admin');
 
@@ -36,7 +37,7 @@ if ($q !== '') {
     $like = '%' . $q . '%';
     array_push($params, $like, $like, $like, $like, $like);
 }
-$sql .= ' ORDER BY c.customer_id DESC LIMIT 200';
+$sql .= ' ORDER BY c.customer_id DESC LIMIT ' . per_page();
 $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $customers = $stmt->fetchAll();
@@ -47,7 +48,7 @@ include __DIR__ . '/../includes/header.php';
 include __DIR__ . '/../includes/subnav.php';
 ?>
 <main class="container panel-page">
-  <div class="page-head"><h1>Customers</h1></div>
+  <div class="page-head"><h1>Customers</h1><?= per_page_select() ?></div>
 
   <form class="search-form" method="get">
     <input type="search" name="q" value="<?= e($q) ?>" placeholder="Search name, username, email or number">

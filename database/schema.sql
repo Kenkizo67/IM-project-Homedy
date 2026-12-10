@@ -8,13 +8,16 @@ CREATE TABLE users (
   first_name VARCHAR(50) NOT NULL,
   last_name VARCHAR(50) NOT NULL,
   email VARCHAR(100) NOT NULL UNIQUE,
-  role ENUM('customer','worker','admin') NOT NULL
+  role ENUM('customer','worker','admin') NOT NULL,
+  photo CHAR(32) NULL                              -- profile picture (stored file name)
 );
 
 CREATE TABLE admins (
   admin_id INT AUTO_INCREMENT PRIMARY KEY,
   user_id INT NOT NULL UNIQUE,
   contact_number VARCHAR(20),
+  is_super TINYINT(1) NOT NULL DEFAULT 0,          -- 1 = Superadmin (can create other admins)
+  email_changed TINYINT(1) NOT NULL DEFAULT 0,     -- 1 = already used the one-time email change
   FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
 );
 

@@ -1,4 +1,5 @@
 <?php
+// PLACE THIS FILE IN: customer/  (customer/requests.php)
 require_once __DIR__ . '/../includes/init.php';
 require_role('customer');
 
@@ -42,6 +43,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'completed' => flash('success', 'Done. Everyone has finished, so the request is completed and ready for payment.'),
             default     => flash('error', 'That request can\'t be changed right now.'),
         };
+    } elseif ($action === 'pay_now') {
+        $method = (string) ($_POST['method'] ?? '');
+        if (!in_array($method, $methods, true)) {
+            flash('error', 'Please choose a payment method.');
+        } else {
+            match (pay_before_completion($pdo, (int) ($_POST['request_id'] ?? 0), $cid, $method)) {
+                'ok'      => flash('success', 'Payment recorded. The workers were told you already paid. Thank you!'),
+                'notfull' => flash('error', 'You can pay once all the workers you asked for are accepted, or press "Go ahead with ..." first.'),
+                default   => flash('error', 'That payment could not be processed.'),
+            };
+        }
     } elseif ($action === 'pay') {
         $method = (string) ($_POST['method'] ?? '');
         if (!in_array($method, $methods, true)) {
@@ -132,7 +144,7 @@ if ($filter !== 'all') {
     $sql .= ' AND r.status = ?';
     $params[] = $filter;
 }
-$sql .= ' ORDER BY r.request_id DESC LIMIT 100';
+$sql .= ' ORDER BY r.request_id DESC LIMIT ' . per_page();
 $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $requests = $stmt->fetchAll();
@@ -147,6 +159,7 @@ include __DIR__ . '/../includes/subnav.php';
   <div class="page-head">
     <h1>My requests</h1>
     <a class="btn btn-primary" href="<?= e(url('customer/new_request.php')) ?>">+ New request</a>
+    <?= per_page_select() ?>
   </div>
 
   <div class="filters">
@@ -303,6 +316,21 @@ include __DIR__ . '/../includes/subnav.php';
                 <input type="hidden" name="action" value="close">
                 <input type="hidden" name="request_id" value="<?= (int) $r['request_id'] ?>">
                 <button class="btn btn-outline btn-sm" type="submit">Go ahead with <?= $taken ?></button>
+              </form>
+            </div>
+          <?php endif; ?>
+
+          <?php if (!$r['payment_id'] && $r['status'] === 'accepted' && $taken >= 1 && $taken >= $needed): ?>
+            <div class="req-actions">
+              <form method="post">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="pay_now">
+                <input type="hidden" name="request_id" value="<?= (int) $r['request_id'] ?>">
+                <select name="method" required aria-label="Payment method">
+                  <option value="">Payment method…</option>
+                  <?php foreach ($methods as $m): ?><option><?= e($m) ?></option><?php endforeach; ?>
+                </select>
+                <button class="btn btn-primary btn-sm" type="submit">Pay now <?= e(money((float) $r['price'] * $taken)) ?></button>
               </form>
             </div>
           <?php endif; ?>

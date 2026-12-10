@@ -1,4 +1,5 @@
 <?php
+// PLACE THIS FILE IN: includes/  (includes/subnav.php)
 // Expects: $activeNav (string key). Uses the logged-in role.
 if ($_SESSION['role'] === 'admin') {
     $navLinks = [
@@ -8,6 +9,9 @@ if ($_SESSION['role'] === 'admin') {
         'reports'   => ['Reports',   'admin/reports.php'],
         'profile'   => ['Profile',   'profile.php'],
     ];
+    if (is_superadmin()) {
+        $navLinks = array_slice($navLinks, 0, 4, true) + ['admins' => ['Admins', 'admin/admins.php']] + array_slice($navLinks, 4, null, true);
+    }
 } elseif ($_SESSION['role'] === 'worker') {
     $navLinks = [
         'dashboard' => ['Overview',  'worker/dashboard.php'],
@@ -28,7 +32,7 @@ if ($_SESSION['role'] === 'admin') {
 <nav class="subnav" aria-label="Dashboard">
   <a class="subnav-mark" href="<?= e(url(dashboard_path($_SESSION['role']))) ?>" aria-label="HomeDy">H</a>
   <div class="subnav-inner">
-    <?php $icons = ['dashboard' => '▦', 'workers' => '👷', 'customers' => '👥', 'reports' => '📊', 'profile' => '👤',
+    <?php $icons = ['dashboard' => '▦', 'workers' => '👷', 'customers' => '👥', 'reports' => '📊', 'profile' => '👤', 'admins' => '🛡️',
                     'open' => '🔎', 'jobs' => '📋', 'new' => '➕', 'requests' => '📋']; ?>
     <?php foreach ($navLinks as $key => [$label, $path]): ?>
       <a href="<?= e(url($path)) ?>" class="item <?= ($activeNav ?? '') === $key ? 'active' : '' ?>"<?= ($activeNav ?? '') === $key ? ' aria-current="page"' : '' ?>>

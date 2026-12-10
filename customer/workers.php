@@ -1,4 +1,5 @@
 <?php
+// PLACE THIS FILE IN: customer/  (customer/workers.php)
 require_once __DIR__ . '/../includes/init.php';
 require_role('customer');
 
@@ -14,7 +15,7 @@ $q      = mb_substr(trim((string) ($_GET['q'] ?? '')), 0, 50);
 $sorts  = ['rating' => 'Highest rated', 'jobs' => 'Most jobs done', 'name' => 'Name A–Z'];
 $sort   = array_key_exists($_GET['sort'] ?? '', $sorts) ? $_GET['sort'] : 'rating';
 $page   = max(1, (int) ($_GET['page'] ?? 1));
-$perPage = 12;
+$perPage = per_page(10);
 
 $where  = ['t.is_verified = 1'];
 $params = [];
@@ -37,7 +38,7 @@ $order = match ($sort) {
 };
 
 $base = "FROM (
-    SELECT w.worker_id, w.is_verified, u.first_name, u.last_name,
+    SELECT w.worker_id, w.is_verified, u.user_id, u.photo, u.first_name, u.last_name,
            (SELECT AVG(rv.rating) FROM reviews rv WHERE rv.worker_id = w.worker_id) AS avg_rating,
            (SELECT COUNT(*) FROM reviews rv WHERE rv.worker_id = w.worker_id) AS review_count,
            (SELECT COUNT(*) FROM request_workers rw WHERE rw.worker_id = w.worker_id AND rw.status = 'done') AS done_jobs,
@@ -74,7 +75,7 @@ if ($workers) {
 function wf_url(array $over = []): string
 {
     global $cat, $minR, $q, $sort, $page;
-    $p = array_merge(['category' => $cat ?: '', 'min_rating' => $minR ?: '', 'q' => $q, 'sort' => $sort, 'page' => $page], $over);
+    $p = array_merge(['category' => $cat ?: '', 'min_rating' => $minR ?: '', 'q' => $q, 'sort' => $sort, 'page' => $page, 'per' => $perPage], $over);
     return url('customer/workers.php?' . http_build_query(array_filter($p, fn($v) => $v !== '' && $v !== null)));
 }
 
@@ -84,7 +85,7 @@ include __DIR__ . '/../includes/header.php';
 include __DIR__ . '/../includes/subnav.php';
 ?>
 <main class="container panel-page">
-  <div class="page-head"><h1>Find workers</h1></div>
+  <div class="page-head"><h1>Find workers</h1><?= per_page_select(10) ?></div>
   <p class="muted">Browse verified workers by service and rating, then request the one you want. Contact details stay private until you accept them.</p>
 
   <form method="get" class="card form-card" style="margin-bottom:10px">
@@ -137,7 +138,7 @@ include __DIR__ . '/../includes/subnav.php';
             $reqCat = $cat && isset($mySkills[$cat]) ? $cat : (count($mySkills) === 1 ? (int) array_key_first($mySkills) : 0); ?>
         <div class="req">
           <div class="req-head">
-            <span class="req-title"><?= e($w['first_name'] . ' ' . $w['last_name']) ?></span>
+            <span class="req-title"><?= avatar_html((int) $w['user_id'], $w['photo'], strtoupper(mb_substr($w['first_name'], 0, 1) . mb_substr($w['last_name'], 0, 1)), 'avatar-sm') ?> <?= e($w['first_name'] . ' ' . $w['last_name']) ?></span>
             <span class="chip chip-accepted">Verified</span>
           </div>
           <div class="req-meta">

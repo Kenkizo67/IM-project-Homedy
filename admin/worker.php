@@ -1,4 +1,5 @@
 <?php
+// PLACE THIS FILE IN: admin/  (admin/worker.php)
 require_once __DIR__ . '/../includes/init.php';
 require_role('admin');
 
@@ -37,7 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $stmt = $pdo->prepare(
     "SELECT w.worker_id, w.address, w.contact_number, w.is_verified, w.rejection_reason, w.rejected_at, w.date_registered,
-            u.username, u.first_name, u.last_name, u.email,
+            u.user_id, u.photo, u.username, u.first_name, u.last_name, u.email,
             (SELECT COUNT(*) FROM request_workers rw JOIN job_requests r ON r.request_id = rw.request_id WHERE rw.worker_id = w.worker_id AND rw.status = 'selected' AND r.status = 'accepted')  AS active_jobs,
             (SELECT COUNT(*) FROM request_workers rw WHERE rw.worker_id = w.worker_id AND rw.status = 'done') AS done_jobs,
             (SELECT AVG(rv.rating) FROM reviews rv WHERE rv.worker_id = w.worker_id) AS avg_rating,
@@ -70,7 +71,7 @@ include __DIR__ . '/../includes/subnav.php';
 ?>
 <main class="container panel-page">
   <div class="page-head">
-    <h1><?= e($w['first_name'] . ' ' . $w['last_name']) ?></h1>
+    <h1 style="display:flex;align-items:center;gap:12px"><?= avatar_html((int) $w['user_id'], $w['photo'], strtoupper(mb_substr($w['first_name'], 0, 1) . mb_substr($w['last_name'], 0, 1)), 'avatar-sm') ?><?= e($w['first_name'] . ' ' . $w['last_name']) ?></h1>
     <a class="btn btn-outline btn-sm" href="<?= e(url('admin/workers.php')) ?>">← Back to workers</a>
   </div>
 

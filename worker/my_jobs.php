@@ -50,7 +50,7 @@ $params = [$wid];
 if ($filter === 'accepted')  { $sql .= " AND rw.status = 'selected' AND r.status = 'accepted'"; }
 if ($filter === 'waiting')   { $sql .= " AND rw.status = 'applied' AND r.status IN ('pending', 'accepted')"; }
 if ($filter === 'completed') { $sql .= " AND rw.status = 'done'"; }
-$sql .= ' ORDER BY r.request_id DESC LIMIT 100';
+$sql .= ' ORDER BY r.request_id DESC LIMIT ' . per_page();
 $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $jobs = $stmt->fetchAll();
@@ -62,7 +62,7 @@ include __DIR__ . '/../includes/header.php';
 include __DIR__ . '/../includes/subnav.php';
 ?>
 <main class="container panel-page">
-  <div class="page-head"><h1>My jobs</h1></div>
+  <div class="page-head"><h1>My jobs</h1><?= per_page_select() ?></div>
 
   <div class="filters">
     <?php foreach ($tabs as $key => $label): ?>

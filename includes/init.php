@@ -1,4 +1,5 @@
 <?php
+// PLACE THIS FILE IN: includes/  (includes/init.php)
 declare(strict_types=1);
 
 require_once __DIR__ . '/../config.php';
@@ -115,6 +116,31 @@ function require_role(string $role): void
     }
 }
 
+/** True when the logged-in user is the Superadmin (the only admin who can create other admins). */
+function is_superadmin(): bool
+{
+    if (!is_logged_in() || ($_SESSION['role'] ?? '') !== 'admin') {
+        return false;
+    }
+    static $cache = [];
+    $uid = (int) $_SESSION['user_id'];
+    if (!isset($cache[$uid])) {
+        $s = db()->prepare('SELECT is_super FROM admins WHERE user_id = ?');
+        $s->execute([$uid]);
+        $cache[$uid] = (int) $s->fetchColumn() === 1;
+    }
+    return $cache[$uid];
+}
+
+function require_superadmin(): void
+{
+    require_role('admin');
+    if (!is_superadmin()) {
+        flash('error', 'Only the Superadmin can do that.');
+        redirect('admin/dashboard.php');
+    }
+}
+
 // ---- Display helpers ------------------------------------------------------
 function status_chip(string $status): string
 {
@@ -143,6 +169,36 @@ function status_chip(string $status): string
     ];
     return '<span class="chip ' . ($map[$status] ?? '') . '">' . e($labels[$status] ?? ucfirst($status)) . '</span>';
 }
+
+/** How many rows a list page shows. Chosen with the "Show" dropdown (?per=10|50|100). */
+function per_page(int $default = 50): int
+{
+    $n = (int) ($_GET['per'] ?? 0);
+    return in_array($n, [10, 50, 100], true) ? $n : $default;
+}
+
+/** The "Show 10 / 50 / 100" dropdown. It keeps the page's other filters (search, status ...). */
+function per_page_select(int $default = 50): string
+{
+    $cur = per_page($default);
+    $out = '<form method="get" class="per-page">';
+    foreach ($_GET as $k => $v) {
+        if ($k === 'per' || $k === 'page') {
+            continue;
+        }
+        foreach ((array) $v as $item) {
+            if (is_scalar($item)) {
+                $out .= '<input type="hidden" name="' . e((string) $k) . (is_array($v) ? '[]' : '') . '" value="' . e((string) $item) . '">';
+            }
+        }
+    }
+    $out .= '<label>Show <select name="per" onchange="this.form.submit()" aria-label="Rows per page">';
+    foreach ([10, 50, 100] as $n) {
+        $out .= '<option value="' . $n . '"' . ($n === $cur ? ' selected' : '') . '>' . $n . '</option>';
+    }
+    return $out . '</select></label><noscript><button class="btn btn-outline btn-sm" type="submit">Go</button></noscript></form>';
+}
+
 
 function money($amount): string
 {
@@ -243,6 +299,7 @@ if (!defined('MAX_UPLOAD_BYTES'))      { define('MAX_UPLOAD_BYTES', 5 * 1024 * 1
 if (!defined('MAX_DOCUMENTS'))         { define('MAX_DOCUMENTS', 10); }                  // per upload
 if (!defined('MAX_DOCUMENTS_TOTAL'))   { define('MAX_DOCUMENTS_TOTAL', 25); }            // per worker
 require_once __DIR__ . '/documents.php';
+require_once __DIR__ . '/photos.php';
 require_once __DIR__ . '/requests.php';
 require_once __DIR__ . '/notifications.php';
 require_once __DIR__ . '/mail.php';

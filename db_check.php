@@ -1,12 +1,13 @@
 <?php
+// PLACE THIS FILE IN: project root (top folder)  (db_check.php)
 // Diagnostic page: open it in the browser to see what is wrong with the database setup.
 // Delete this file (or set APP_DEBUG to false) when everything works.
 require_once __DIR__ . '/config.php';
 if (!APP_DEBUG) { http_response_code(404); exit('Not found'); }
 
 $expected = [
-    'users'              => ['user_id','username','password_hash','first_name','last_name','email','role'],
-    'admins'             => ['admin_id','user_id','contact_number'],
+    'users'              => ['user_id','username','password_hash','first_name','last_name','email','role','photo'],
+    'admins'             => ['admin_id','user_id','contact_number','is_super','email_changed'],
     'customers'          => ['customer_id','user_id','address','contact_number'],
     'workers'            => ['worker_id','user_id','address','contact_number','is_verified','date_registered','rejection_reason','rejected_at'],
     'worker_documents'   => ['document_id','worker_id','doc_type','original_name','stored_name','file_size','date_uploaded'],

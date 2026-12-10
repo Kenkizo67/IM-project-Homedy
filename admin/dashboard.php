@@ -99,8 +99,8 @@ include __DIR__ . '/../includes/subnav.php';
     <a class="stat stat-link" href="<?= e(url('admin/customers.php')) ?>"><div class="stat-num"><?= $customers ?></div><div class="stat-label">Customers</div></a>
     <a class="stat stat-link" href="<?= e(url('admin/workers.php')) ?>"><div class="stat-num"><?= $workersTotal ?></div><div class="stat-label">Workers</div></a>
     <a class="stat stat-link" href="<?= e(url('admin/requests.php')) ?>"><div class="stat-num"><?= $reqTotal ?></div><div class="stat-label">Requests</div></a>
-    <div class="stat"><div class="stat-num"><?= e(money($pay['paid'])) ?></div><div class="stat-label">Collected</div></div>
-    <div class="stat <?= (float) $pay['unpaid'] > 0 ? 'stat-warn' : '' ?>"><div class="stat-num"><?= e(money($pay['unpaid'])) ?></div><div class="stat-label">Awaiting payment</div></div>
+    <div class="stat"><div class="stat-num stat-money"><?= e(money($pay['paid'])) ?></div><div class="stat-label">Collected</div></div>
+    <div class="stat <?= (float) $pay['unpaid'] > 0 ? 'stat-warn' : '' ?>"><div class="stat-num stat-money"><?= e(money($pay['unpaid'])) ?></div><div class="stat-label">Awaiting payment</div></div>
   </div>
 
   <h2 class="section-title">People</h2>

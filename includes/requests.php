@@ -189,6 +189,49 @@ function complete_if_finished(PDO $pdo, array $req): bool
 }
 
 /**
+ * The customer pays BEFORE the job is finished. Allowed once the request is being worked on and every
+ * wanted place is filled (so the amount, price x workers, can no longer change).
+ * @return string ok | notfull (still looking for workers) | gone
+ */
+function pay_before_completion(PDO $pdo, int $requestId, int $customerId, string $method): string
+{
+    $pdo->beginTransaction();
+    try {
+        $req = lock_request($pdo, $requestId);
+        if (!$req || (int) $req['customer_id'] !== $customerId || $req['status'] !== 'accepted') {
+            $pdo->rollBack();
+            return 'gone';
+        }
+        $taken = slots_taken($pdo, $requestId);
+        if ($taken < 1 || $taken < (int) $req['workers_needed']) {
+            $pdo->rollBack();
+            return 'notfull';
+        }
+        $has = $pdo->prepare('SELECT COUNT(*) FROM payments WHERE request_id = ?');
+        $has->execute([$requestId]);
+        if ((int) $has->fetchColumn() > 0) {
+            $pdo->rollBack();
+            return 'gone';
+        }
+        $pdo->prepare("INSERT INTO payments (request_id, amount, payment_method, payment_status, payment_date) VALUES (?, ?, ?, 'paid', ?)")
+            ->execute([$requestId, (float) $req['price'] * $taken, $method, now_sql()]);
+        $w = $pdo->prepare("SELECT worker_id FROM request_workers WHERE request_id = ? AND status IN ('selected', 'done')");
+        $w->execute([$requestId]);
+        $workerIds = $w->fetchAll(PDO::FETCH_COLUMN);
+        $pdo->commit();
+        foreach ($workerIds as $wid) {
+            notify_worker_user($pdo, (int) $wid, "The customer already paid for request #$requestId.", 'worker/my_jobs.php');
+        }
+        return 'ok';
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+}
+
+/**
  * A selected worker marks their part finished.
  * @return string ok | completed (that was the last one: the request is now completed) | gone
  */

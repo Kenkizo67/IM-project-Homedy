@@ -58,7 +58,7 @@ if ($verified) {
          JOIN customers cu ON cu.customer_id = r.customer_id
          JOIN users u ON u.user_id = cu.user_id
          WHERE rw.worker_id = ? AND rw.status = 'invited' AND r.status IN ('pending', 'accepted')
-         ORDER BY r.request_id DESC LIMIT 100"
+         ORDER BY r.request_id DESC LIMIT " . per_page()
     );
     $s->execute([$wid]);
     $invites = $s->fetchAll();
@@ -75,7 +75,7 @@ if ($verified) {
            AND r.category_id IN (SELECT category_id FROM worker_skills WHERE worker_id = ?)
            AND NOT EXISTS (SELECT 1 FROM request_workers rw WHERE rw.request_id = r.request_id AND rw.worker_id = ?)
            AND $slotSql < r.workers_needed
-         ORDER BY r.request_id DESC LIMIT 100"
+         ORDER BY r.request_id DESC LIMIT " . per_page()
     );
     $s->execute([$wid, $wid]);
     $open = $s->fetchAll();
@@ -87,7 +87,7 @@ include __DIR__ . '/../includes/header.php';
 include __DIR__ . '/../includes/subnav.php';
 ?>
 <main class="container panel-page">
-  <div class="page-head"><h1>Open jobs</h1></div>
+  <div class="page-head"><h1>Open jobs</h1><?= per_page_select() ?></div>
 
   <?php if ($rejection !== null): ?>
     <div class="alert alert-error">

@@ -1,4 +1,5 @@
 <?php
+// PLACE THIS FILE IN: admin/  (admin/requests.php)
 require_once __DIR__ . '/../includes/init.php';
 require_role('admin');
 
@@ -52,7 +53,7 @@ if ($q !== '') {
         $params[] = $like;
     }
 }
-$sql .= ' ORDER BY r.request_id DESC LIMIT 200';
+$sql .= ' ORDER BY r.request_id DESC LIMIT ' . per_page();
 $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $requests = $stmt->fetchAll();
@@ -64,7 +65,7 @@ include __DIR__ . '/../includes/header.php';
 include __DIR__ . '/../includes/subnav.php';
 ?>
 <main class="container panel-page">
-  <div class="page-head"><h1>All requests</h1></div>
+  <div class="page-head"><h1>All requests</h1><?= per_page_select() ?></div>
 
   <form class="search-form" method="get">
     <input type="hidden" name="status" value="<?= e($status) ?>">
